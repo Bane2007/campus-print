@@ -117,6 +117,11 @@ class MainActivity : AppCompatActivity() {
         status = TextView(this).apply { setPadding(0, pad, 0, 0); gravity = Gravity.START }
         col.addView(status)
 
+        col.addView(Button(this).apply {
+            text = "My jobs (view / delete)"
+            setOnClickListener { startActivity(Intent(this@MainActivity, JobsActivity::class.java)) }
+        })
+
         setContentView(root)
         handleIntent(intent)
     }
