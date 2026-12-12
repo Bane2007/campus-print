@@ -4,6 +4,8 @@ Print from your phone to the campus SafeQ printers, on campus wifi, with **no pa
 Share a PDF to **Campus Print** (or open the app and pick one), choose options, hit PRINT.
 The job lands in your pull queue; release it at any printer with your card or PIN.
 
+![Campus Print: main screen with PDF preview, and My Jobs](docs/preview.png)
+
 ## Install (no Play Store)
 1. Download **campusprint.apk** from the [latest release](../../releases/latest).
 2. Open it on your phone, allow "install from this source" once.
