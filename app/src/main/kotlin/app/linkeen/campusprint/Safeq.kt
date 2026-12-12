@@ -115,7 +115,8 @@ class Safeq(private val user: String) {
         c.doOutput = true
         c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded")
         c.setRequestProperty("X-CSRF-TOKEN", token)
-        c.outputStream.use { it.write("ids=${enc(id)}".toByteArray()) }
+        // server expects an array param: ids[]=<id>
+        c.outputStream.use { it.write("ids%5B%5D=${enc(id)}".toByteArray()) }
         val code = c.responseCode
         if (code !in 200..299) throw AuthException("Delete failed (code $code).")
     }
