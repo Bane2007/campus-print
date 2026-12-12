@@ -2,13 +2,19 @@ package app.linkeen.campusprint
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
+import java.io.File
 import kotlin.concurrent.thread
 
 /**
@@ -28,8 +34,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var paper: Spinner
     private lateinit var dpi: Spinner
 
+    private lateinit var preview: ImageView
+    private lateinit var navRow: LinearLayout
+    private lateinit var pageInfo: TextView
+    private lateinit var prevBtn: Button
+    private lateinit var nextBtn: Button
+
     private var pdfUri: Uri? = null
     private val PICK = 1
+
+    private var renderer: PdfRenderer? = null
+    private var pfd: ParcelFileDescriptor? = null
+    private var pageIndex = 0
 
     private fun prefs() = getSharedPreferences("campusprint", MODE_PRIVATE)
 
@@ -64,6 +80,24 @@ class MainActivity : AppCompatActivity() {
 
         val pick = Button(this).apply { text = "Choose a PDF"; setOnClickListener { pickFile() } }
         col.addView(pick)
+
+        // --- PDF preview ---
+        preview = ImageView(this).apply {
+            adjustViewBounds = true
+            setBackgroundColor(Color.parseColor("#20000000"))
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = pad }
+        }
+        col.addView(preview)
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; visibility = View.GONE }
+        prevBtn = Button(this).apply { text = "‹ Prev"; setOnClickListener { showPage(pageIndex - 1) } }
+        nextBtn = Button(this).apply { text = "Next ›"; setOnClickListener { showPage(pageIndex + 1) } }
+        pageInfo = TextView(this).apply { setPadding(pad, 0, pad, 0); gravity = Gravity.CENTER }
+        nav.addView(prevBtn); nav.addView(pageInfo); nav.addView(nextBtn)
+        col.addView(nav)
+        navRow = nav
 
         // options
         col.addView(label("Copies"))
@@ -101,7 +135,55 @@ class MainActivity : AppCompatActivity() {
     private fun setFile(uri: Uri) {
         pdfUri = uri
         fileLabel.text = "File: " + (nameOf(uri) ?: "selected PDF")
+        openPreview(uri)
     }
+
+    private fun openPreview(uri: Uri) {
+        closeRenderer()
+        try {
+            val cache = File(cacheDir, "preview.pdf")
+            contentResolver.openInputStream(uri)!!.use { inp ->
+                cache.outputStream().use { inp.copyTo(it) }
+            }
+            pfd = ParcelFileDescriptor.open(cache, ParcelFileDescriptor.MODE_READ_ONLY)
+            renderer = PdfRenderer(pfd!!)
+            pageIndex = 0
+            showPage(0)
+            preview.visibility = View.VISIBLE
+            navRow.visibility = if ((renderer?.pageCount ?: 1) > 1) View.VISIBLE else View.GONE
+        } catch (e: Exception) {
+            closeRenderer()
+            preview.visibility = View.GONE
+            navRow.visibility = View.GONE
+            fileLabel.text = "${fileLabel.text}  (preview unavailable)"
+        }
+    }
+
+    private fun showPage(idx: Int) {
+        val r = renderer ?: return
+        if (idx < 0 || idx >= r.pageCount) return
+        pageIndex = idx
+        val page = r.openPage(idx)
+        val targetW = resources.displayMetrics.widthPixels
+        val scale = targetW.toFloat() / page.width
+        val h = (page.height * scale).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(targetW, h, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.WHITE)
+        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+        page.close()
+        preview.setImageBitmap(bmp)
+        pageInfo.text = "Page ${idx + 1} / ${r.pageCount}"
+        prevBtn.isEnabled = idx > 0
+        nextBtn.isEnabled = idx < r.pageCount - 1
+    }
+
+    private fun closeRenderer() {
+        try { renderer?.close() } catch (e: Exception) {}
+        try { pfd?.close() } catch (e: Exception) {}
+        renderer = null; pfd = null
+    }
+
+    override fun onDestroy() { super.onDestroy(); closeRenderer() }
 
     private fun nameOf(uri: Uri): String? {
         return try {
